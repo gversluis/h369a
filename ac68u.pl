@@ -370,8 +370,9 @@ sub reboot {
 sub getIp {
 	my ($ssh2) = @_;
 	print "Get IP...\n" if $opt->verbose;
-	my $out = execute($ssh2, 'nvram get dsl_ipaddr');
-	return ($out =~ /\b($ipv4_regex)\b/) && $1 ne '0.0.0.0' ? $1 : die('Error: ', $out);
+	my $out = execute($ssh2, 'nvram get dsl_ipaddr && nvram get wan_ipaddr');
+	while ($out =~ /\b($ipv4_regex)\b/g) { return $1 if $1 ne '0.0.0.0' };
+	die('Error: ', $out);
 }
 
 sub setWifiCountry {
