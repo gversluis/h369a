@@ -1,6 +1,7 @@
 #!/usr/bin/perl -w
 
 use strict;
+use 5.10.0;
 use Net::SSH2 qw(LIBSSH2_CHANNEL_EXTENDED_DATA_MERGE
                  LIBSSH2_CHANNEL_FLUSH_ALL
                  LIBSSH2_HOSTKEY_POLICY_ASK);
@@ -561,8 +562,8 @@ sub getNetworkDevices {
 
 	
 	my $result = merge $devices, \%connections;
-	my @out = sort { $a->{'mac'} cmp $b->{'mac'} } values %$result;
-	map { $_->{'mac'} = lc $_->{'mac'}; $_->{'interface'} && $wirelessInterfaces{$_->{'interface'}} ? $_->{'wireless'} = 1 : () } @out;
+	my @out = sort { ($a->{'mac'} // '') cmp ($b->{'mac'} // '')} values %$result;
+	map { $_->{'mac'} = $_->{'mac'} ? lc $_->{'mac'} : ''; $_->{'interface'} && $wirelessInterfaces{$_->{'interface'}} ? $_->{'wireless'} = 1 : () } @out;
 	# print Dumper \@out;
   return \@out;
 }
