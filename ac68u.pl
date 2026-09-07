@@ -517,7 +517,8 @@ sub getNetworkDevices {
 
 	# jffs network map client?
 	my $coder = JSON::XS->new->ascii->pretty->allow_nonref;
-	my $devices = $coder->decode(join("\n", @$json));
+	my $devices = $coder->decode(join("\n", @$json)) // {};
+	warn("Could not decode nmp_cl_json.js: @$json") if !%$devices;
 	%$devices = map { lc($_) => $devices->{$_} } keys %$devices;	# make keys lower case
 
 	# DNS masq leases: 'cat /var/lib/misc/dnsmasq.leases'
