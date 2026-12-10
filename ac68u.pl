@@ -45,6 +45,7 @@ WARNING: If your login failed to many times your access will be disabled for a w
 		'Give password as argument or via environment as password or PASSWORD' => sub { defined $_[1]->{'password'} || $ENV{'password'} || $ENV{'PASSWORD'} },
 	} } ],
 	[ 'force|f',		"Not supported on this modem, here for compatibility with h369a script" ],
+	[ 'macmap',			"Mapping file location with mac to user information", { required => 1, default => '/etc/ac68u.map' } ],
 	[ 'ip',					"Get WAN IP address" ],
 	[ 'reboot|r',		"Reboot modem" ],
 #	[ 'sleep',			"Seconds to sleep when another user is logged in and try again" ],	# not supported yet
@@ -91,18 +92,30 @@ sub init {
 	}
 
 	if ($opt->wifi) {
-		my @devices = map { $_->{'wireless'} && $_->{'connected'} && !$_->{'local'} ? $_ : ()  } @{getNetworkDevices($ua)};
+		my @devices = map { $_->{'wireless'} && $_->{'connected'} && !$_->{'local'} ? $_ : ()  } @{getNetworkDevices($ua, $opt->macmap)};
 		printf("%15s %40s %30s %18s %s\n", "IPv4", "Host (Alias)", "Vendor", "MAC", "Interface");
 		foreach my $device (@devices) {
-			printf("%15s %40s %30s %18s %s\n", $device->{'ipv4'} || '', ($device->{'host'} || '').($device->{'name'} ? ' ('.$device->{'name'}.')' : ''), substr($device->{'vendor'}||'', 0, 30), $device->{'mac'} || '', ($device->{'interface'}||''));
+			my $name = join '', grep { length } ( $device->{'name'}, $device->{'mac_description'} ? ': '.$device->{'mac_description'} : '');
+			printf("%15s %40s %30s %18s %s\n",
+				$device->{'ipv4'} || '',
+				($device->{'host'} || '').($name ? ' ('.$name.')' : ''),
+				substr($device->{'vendor'}||'', 0, 30),
+				$device->{'mac'} || '',
+				($device->{'interface'}||''));
 		}
 	}
 
 	if ($opt->devices) {
-		my @devices = map { $_->{'connected'} && !$_->{'local'} ? $_ : ()  } @{getNetworkDevices($ua)};
+		my @devices = map { $_->{'connected'} && !$_->{'local'} ? $_ : ()  } @{getNetworkDevices($ua, $opt->macmap)};
 		printf("%15s %40s %30s %18s %s\n", "IPv4", "Host (Alias)", "Vendor", "MAC", "Interface");
 		foreach my $device (@devices) {
-			printf("%15s %40s %30s %18s %s\n", $device->{'ipv4'} || '', ($device->{'host'} || '').($device->{'name'} ? ' ('.$device->{'name'}.')' : ''), substr($device->{'vendor'}||'', 0, 30), $device->{'mac'} || '', ($device->{'interface'}||''));
+			my $name = join '', grep { length } ( $device->{'name'}, $device->{'mac_description'} ? ': '.$device->{'mac_description'} : '');
+			printf("%15s %40s %30s %18s %s\n",
+				$device->{'ipv4'} || '',
+				($device->{'host'} || '').($name ? ' ('.$name.')' : ''),
+				substr($device->{'vendor'}||'', 0, 30),
+				$device->{'mac'} || '',
+				($device->{'interface'}||''));
 		}
 	}
 
@@ -423,8 +436,24 @@ sub setWifiCountry {
 	return $res;
 }
 
+sub getHashFromMappingFile {
+	my $filename = $_[0] || return ();
+	my $property = $_[1] || '';
+	my %result;
+	open my $fh, '<', $filename or die "Cannot open file $filename: $!";
+	while (<$fh>) {
+		chomp;
+		next if /^\s*(?:#|$)/;
+		my ($key, $value) = split /\s+/, $_, 2;
+		$result{$key} = $property ? { $property => $value } : $value;
+	}
+	close $fh;
+	return %result;
+}
+
 sub getNetworkDevices {
-  my ($ssh2) = @_;
+  my ($ssh2, $macmap_filename) = @_;
+
   print "Fetching device list...\n" if $opt->verbose;
   my $bridges = execute($ssh2, 'brctl show | grep -o "^br\S*" | grep -v bridge');
 	my %connections = ();
@@ -475,6 +504,7 @@ sub getNetworkDevices {
 	foreach my $wirelessInterface (keys %wirelessInterfaces) {
 		my ($connections_lines) = execute($ssh2, "wl -i $wirelessInterface assoclist");
 		map { $_ =~ /\b($mac_regex)\b/ ? $connections{lc $1} = {
+			'mac' => lc $1,
 			'connected' => 1,
 			'interface' => $ssids{$wirelessInterface} || $wirelessInterface,
 			'wireless' => 1,
@@ -512,6 +542,7 @@ sub getNetworkDevices {
 	while ($client_list =~ /<([^>]+)>([^<]*)/g) {
 			my ($host, $rest) = ($1, $2);
 			my ($mac, $group, $type, $callback, $keeparp) = split />/, $rest, 5;
+			$connections{lc $mac}->{'mac'} = lc $mac;
 			$connections{lc $mac}->{'host'} = $host;
 	}
 
@@ -525,6 +556,7 @@ sub getNetworkDevices {
 	foreach my $line (@$dnsmasq_lines) {
 		my($expire, $mac, $ip, $alias, $id) = split /\s+/, $line;
 		if (my $device = $devices->{lc $mac}) {
+			$device->{'mac'} = lc $mac if !$device->{'mac'};
 			$device->{'expire'} = $expire if !$device->{'expire'} && $expire;
 			$device->{'name'} = $alias if !$device->{'name'} && $alias;
 			$device->{'id'} = $id if !$device->{'id'} && $id;
@@ -547,8 +579,9 @@ sub getNetworkDevices {
 		my $mac = $line =~ /\b($mac_regex)\b/ ? $1 : '';
 		# print "TEST $mac ", Dumper $devices->{lc $mac};
 		if ($mac) {
+			$devices->{lc $mac} = {} if !$devices->{lc $mac};
 			my $device = $devices->{lc $mac};
-			$device->{lc $mac} = {} if !$device;
+			$device->{'mac'} = lc $mac;
 			$device->{'ipv4'} = $1 if !$device->{'ipv4'} && $line =~ /\b($ipv4_regex)\b/;
 			$device->{'ipv6'} = $1 if !$device->{'ipv6'} && $line =~ /\b($ipv6_regex)\b/ && $1 ne $mac;
 			$device->{'interface'} = $1 if !$device->{'interface'} && $line =~ /\s+dev\s+(\S*)/;	# br0
@@ -561,8 +594,11 @@ sub getNetworkDevices {
 	# MAC table (not used because of bigger delay after disconnect)
 	# robocfg showmacs
 
+	print "Caching mac mapping file...\n" if $opt->verbose;
+	my %macmap = getHashFromMappingFile($macmap_filename, 'mac_description');
+	# print Dumper \%macmap;
 	
-	my $result = merge $devices, \%connections;
+	my $result = merge $devices, \%connections, \%macmap;
 	my @out = sort { ($a->{'mac'} // '') cmp ($b->{'mac'} // '')} values %$result;
 	map { $_->{'mac'} = $_->{'mac'} ? lc $_->{'mac'} : ''; $_->{'interface'} && $wirelessInterfaces{$_->{'interface'}} ? $_->{'wireless'} = 1 : () } @out;
 	# print Dumper \@out;
