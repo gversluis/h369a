@@ -1,5 +1,6 @@
 # h369a
-This program will access an Experia box v10 H369A DSL modem over http and get or change settings from commandline.
+This program will access an Experia box v10 H369A DSL modem over HTTP and get or change settings from commandline.
+I added a program which does the same for an Asus AC68U over SSH (but probably works on all Merlin firmwares).
 
 Introduction
 ------------
@@ -56,6 +57,41 @@ Run the program without arguments to get a list of options
         --verbose (or -v)       print extra stuff
         --help                  print usage message and exit
 
+Asus AC68U
+----------
+ac68u.pl has more or less the same options as the h369a.pl for compatibility.
+
+Run the program without arguments to get a list of options
+
+        --host STR (or -h)         Modem ip
+        --username STR (or -u)     Username
+        --password STR (or -p)     Password or set your password through
+                                   environment variable PASSWORD
+        --force (or -f)            Not supported on this modem, here for
+                                   compatibility with h369a script
+        --macmap                   Mapping file location with mac to user
+                                   information
+        --ip                       Get WAN IP address
+        --reboot (or -r)           Reboot modem
+        --service STR (or -s)      Get or change service
+        --port INT                 LAN port number to get or set instead of
+                                   service
+        --wanport INT              WAN port number to get or set instead of
+                                   service
+        --close                    Delete forwarding
+        --source STR               Accept connection from ip
+        --target STR (or -t)       Forward service to ip
+        --wifi (or -w)             List wifi devices
+        --devices (or -d)          List devices
+        --countrycode STR (or -c)  Set wifi country code. WARNING: Setting an
+                                   invalid country code could result in
+                                   illegal values
+        --status                   Get status for interfaces
+        --exec STR                 For development
+
+        --verbose (or -v)          print extra stuff
+        --help                     print usage message and exit
+ 
 Known issues
 ------------
 WARNING: If your login failed to many times your access will be disabled for a while.
