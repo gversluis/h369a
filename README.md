@@ -59,7 +59,7 @@ Run the program without arguments to get a list of options
 
 Asus AC68U
 ----------
-ac68u.pl has more or less the same options as the h369a.p for compatibility.
+ac68u.pl has more or less the same options as the h369a.pl for compatibility.
 
 Run the program without arguments to get a list of options
 
